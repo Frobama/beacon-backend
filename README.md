@@ -45,7 +45,7 @@ GraphQL: <http://localhost:3000/graphql> (Apollo Sandbox).
 | `INCIDENTS_GRPC_URL` | `localhost:9090` |
 | `ALERTS_GRPC_URL` | `localhost:9091` |
 | `NATS_URL` | `nats://localhost:4222` |
-| `CORS_ORIGIN` | `http://localhost:3000,http://127.0.0.1:3000` (lista separada por comas) |
+| `CORS_ORIGIN` | En desarrollo permite localhost:3000; opcional en producción para otro origen (lista separada por comas) |
 
 ## API (Fase 1)
 
@@ -84,4 +84,12 @@ node scripts/dev/fake-notifications.mjs
 npm run start:dev
 ```
 
-La Fase 2 mantiene pendientes las subscriptions y el MCP.
+El MCP queda pendiente para una fase posterior.
+
+## Tiempo real y Kubernetes (Fase 3)
+
+GraphQL sirve subscriptions `incidentOpened` e `incidentUpdated(id)` por WebSocket en `/graphql`. El backend consume `incident.opened`, `incident.acknowledged`, `incident.resolved`, `incident.severity_changed`, `incident.alert_attached`, `escalation.triggered` y `notification.sent` desde NATS sin queue group. La conexión reintenta indefinidamente y readiness pasa a no lista durante una desconexión. Las actualizaciones consultan `GetIncident` por gRPC para enviar el incidente completo. Para eventos de escalamiento y notificación espera 150 ms antes de consultar, porque Incidentes registra sus entradas de timeline de forma asíncrona; errores de mapeo o gRPC se registran y descartan sin cerrar la subscription.
+
+El endpoint `GET /livez` indica que el proceso está vivo; `GET /readyz` responde 503 mientras NATS no esté conectado. Al apagar, Nest cierra las conexiones WebSocket y drena NATS. La cobertura de líneas mínima del pipeline es 60%.
+
+Para Kubernetes, la imagen carga la copia de `proto/` generada por `make proto` y usa `/graphql` en el mismo host del frontend. La implementación consume `incident.alert_attached` según el formato JSON canónico de Contracts; su publicación depende de `beacon-contracts` v0.3.0 y de la entrega de `beacon-incidents`.

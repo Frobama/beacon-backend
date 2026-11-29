@@ -2,6 +2,7 @@ import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
+import { HealthController } from './health/health.controller.js';
 import { IncidentsModule } from './incidents/incidents.module.js';
 import { NatsModule } from './nats/nats.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -13,10 +14,12 @@ import { NotificationsModule } from './notifications/notifications.module.js';
       driver: ApolloDriver,
       autoSchemaFile: true,
       sortSchema: true,
+      subscriptions: { 'graphql-ws': true },
     }),
     IncidentsModule,
     NatsModule,
     NotificationsModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

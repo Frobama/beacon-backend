@@ -6,6 +6,7 @@ import { BEACON_INCIDENTS_V1_PACKAGE_NAME } from '../gen/beacon/incidents/v1/inc
 import { INCIDENTS_GRPC_CLIENT } from './incidents.constants.js';
 import { IncidentsResolver } from './incidents.resolver.js';
 import { IncidentsService } from './incidents.service.js';
+import { IncidentsEventsService } from './incidents-events.service.js';
 import { AlertsModule } from '../alerts/alerts.module.js';
 
 @Module({
@@ -35,6 +36,6 @@ import { AlertsModule } from '../alerts/alerts.module.js';
       },
     ]),
   ],
-  providers: [IncidentsService, IncidentsResolver],
+  providers: [IncidentsService, IncidentsEventsService, IncidentsResolver],
 })
 export class IncidentsModule {}
