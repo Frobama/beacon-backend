@@ -10,9 +10,10 @@ import {
 import {
   Incident as ProtoIncident,
   IncidentServiceClient,
+  TimelineEntryKind as ProtoTimelineKind,
 } from '../gen/beacon/incidents/v1/incidents';
 import { IncidentsService } from './incidents.service';
-import { IncidentStatus, Severity } from './models/enums';
+import { IncidentStatus, Severity, TimelineEventKind } from './models/enums';
 
 const protoIncident: ProtoIncident = {
   id: 'abc',
@@ -40,6 +41,10 @@ describe('IncidentsService', () => {
       listIncidents: jest.fn(),
       updateStatus: jest.fn(),
       addTimelineEntry: jest.fn(),
+      getPostmortem: jest.fn(),
+      savePostmortem: jest.fn(),
+      publishPostmortem: jest.fn(),
+      updateSeverity: jest.fn(),
     };
     const grpc = { getService: () => client } as unknown as ClientGrpc;
     service = new IncidentsService(grpc);
@@ -111,6 +116,31 @@ describe('IncidentsService', () => {
     const result = await service.updateStatus('abc', IncidentStatus.ACKNOWLEDGED, 'ana');
 
     expect(result.status).toBe(IncidentStatus.ACKNOWLEDGED);
+  });
+
+  it('updates the severity', async () => {
+    client.updateSeverity.mockReturnValue(
+      of({
+        incident: { ...protoIncident, severity: ProtoSeverity.SEVERITY_CRITICAL },
+      }),
+    );
+
+    const result = await service.updateSeverity('abc', Severity.CRITICAL, 'ana');
+
+    expect(result.severity).toBe(Severity.CRITICAL);
+  });
+
+  it('adds a timeline entry', async () => {
+    client.addTimelineEntry.mockReturnValue(of({ entry: undefined }));
+
+    await service.addTimelineEntry('abc', TimelineEventKind.MCP_ANALYSIS, 'msg', 'mcp');
+
+    expect(client.addTimelineEntry).toHaveBeenCalledWith({
+      incidentId: 'abc',
+      kind: ProtoTimelineKind.TIMELINE_ENTRY_KIND_MCP_ANALYSIS,
+      message: 'msg',
+      actor: 'mcp',
+    });
   });
 
   it('fails when the response has no incident', async () => {

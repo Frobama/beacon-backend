@@ -6,15 +6,30 @@ import { IncidentModel } from './models/incident.model';
 import { jest } from '@jest/globals';
 import { AlertsService } from '../alerts/alerts.service';
 import { IncidentsEventsService } from './incidents-events.service.js';
+import { McpService } from '../mcp/mcp.service.js';
+import { PostmortemsService } from '../postmortems/postmortems.service.js';
+import { AiAnalysisModel } from './models/ai-analysis.model.js';
 
 describe('IncidentsResolver', () => {
   let service: jest.Mocked<
-    Pick<IncidentsService, 'list' | 'get' | 'create' | 'updateStatus'>
+    Pick<IncidentsService, 'list' | 'get' | 'create' | 'updateStatus' | 'updateSeverity'>
   >;
   let resolver: IncidentsResolver;
   let alerts: jest.Mocked<Pick<AlertsService, 'byIncident'>>;
   let events: jest.Mocked<Pick<IncidentsEventsService, 'iterator'>>;
+  let mcp: jest.Mocked<Pick<McpService, 'analyzeIncident'>>;
+  let postmortems: jest.Mocked<Pick<PostmortemsService, 'get'>>;
   const incident = { id: 'abc' } as IncidentModel;
+  const mockAnalysis: AiAnalysisModel = {
+    summary: '1 grupo',
+    alertGroups: [],
+    severitySuggestion: {
+      severity: Severity.HIGH,
+      justification: 'Alerta HIGH',
+      confidence: 0.8,
+    },
+    similarIncidents: [],
+  };
 
   beforeEach(() => {
     service = {
@@ -22,19 +37,38 @@ describe('IncidentsResolver', () => {
       get: jest.fn().mockResolvedValue(incident),
       create: jest.fn().mockResolvedValue(incident),
       updateStatus: jest.fn().mockResolvedValue(incident),
+      updateSeverity: jest.fn().mockResolvedValue(incident),
     };
     alerts = { byIncident: jest.fn().mockResolvedValue([]) };
     events = { iterator: jest.fn().mockReturnValue({}) };
+    mcp = { analyzeIncident: jest.fn().mockResolvedValue(mockAnalysis) };
+    postmortems = { get: jest.fn().mockResolvedValue(null) };
     resolver = new IncidentsResolver(
       service as unknown as IncidentsService,
       alerts as unknown as AlertsService,
       events as unknown as IncidentsEventsService,
+      mcp as unknown as McpService,
+      postmortems as unknown as PostmortemsService,
     );
   });
 
   it('resolves incident alerts', async () => {
     await expect(resolver.alertsForIncident(incident)).resolves.toEqual([]);
     expect(alerts.byIncident).toHaveBeenCalledWith('abc');
+  });
+
+  it('resolves AI analysis fields', async () => {
+    await expect(resolver.aiAnalysisForIncident(incident)).resolves.toBe(mockAnalysis);
+    await expect(resolver.aiSummaryForIncident(incident)).resolves.toBe('1 grupo');
+    await expect(resolver.suggestedSeverityForIncident(incident)).resolves.toEqual(
+      mockAnalysis.severitySuggestion,
+    );
+    await expect(resolver.similarIncidentsForIncident(incident)).resolves.toEqual([]);
+  });
+
+  it('returns null for postmortem field when service rejects', async () => {
+    postmortems.get.mockRejectedValue(new Error('grpc down'));
+    await expect(resolver.postmortemForIncident(incident)).resolves.toBeNull();
   });
 
   it('lists incidents passing the filters through', async () => {
@@ -71,6 +105,15 @@ describe('IncidentsResolver', () => {
     expect(service.updateStatus).toHaveBeenCalledWith(
       'abc',
       IncidentStatus.RESOLVED,
+      DEFAULT_ACTOR,
+    );
+  });
+
+  it('applies suggested severity', async () => {
+    await resolver.applySuggestedSeverity('abc', Severity.CRITICAL);
+    expect(service.updateSeverity).toHaveBeenCalledWith(
+      'abc',
+      Severity.CRITICAL,
       DEFAULT_ACTOR,
     );
   });

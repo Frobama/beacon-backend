@@ -51,6 +51,16 @@ const KIND_FROM_PROTO: Partial<Record<ProtoKind, TimelineEventKind>> = {
   [ProtoKind.TIMELINE_ENTRY_KIND_NOTE]: TimelineEventKind.NOTE,
 };
 
+const KIND_TO_PROTO: Record<TimelineEventKind, ProtoKind> = {
+  [TimelineEventKind.STATUS_CHANGED]: ProtoKind.TIMELINE_ENTRY_KIND_STATUS_CHANGED,
+  [TimelineEventKind.ALERT_ATTACHED]: ProtoKind.TIMELINE_ENTRY_KIND_ALERT_ATTACHED,
+  [TimelineEventKind.NOTIFICATION_SENT]: ProtoKind.TIMELINE_ENTRY_KIND_NOTIFICATION_SENT,
+  [TimelineEventKind.ESCALATED]: ProtoKind.TIMELINE_ENTRY_KIND_ESCALATED,
+  [TimelineEventKind.RUNBOOK_EXECUTED]: ProtoKind.TIMELINE_ENTRY_KIND_RUNBOOK_EXECUTED,
+  [TimelineEventKind.MCP_ANALYSIS]: ProtoKind.TIMELINE_ENTRY_KIND_MCP_ANALYSIS,
+  [TimelineEventKind.NOTE]: ProtoKind.TIMELINE_ENTRY_KIND_NOTE,
+};
+
 function lookup<K extends string | number, V>(
   map: Partial<Record<K, V>>,
   key: K,
@@ -73,6 +83,8 @@ export const severityToProto = (value: Severity): ProtoSeverity =>
   SEVERITY_TO_PROTO[value];
 export const kindFromProto = (value: ProtoKind): TimelineEventKind =>
   lookup(KIND_FROM_PROTO, value, 'timeline entry kind');
+export const kindToProto = (value: TimelineEventKind): ProtoKind =>
+  KIND_TO_PROTO[value];
 
 export function timestampToDate(
   timestamp: Timestamp | undefined | null,

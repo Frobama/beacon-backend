@@ -19,11 +19,12 @@ import {
 import { toHttpException } from './grpc-errors.js';
 import { INCIDENTS_GRPC_CLIENT } from './incidents.constants.js';
 import {
+  kindToProto,
   severityToProto,
   statusToProto,
   toIncidentModel,
 } from './incidents.mapper.js';
-import { IncidentStatus, Severity } from './models/enums.js';
+import { IncidentStatus, Severity, TimelineEventKind } from './models/enums.js';
 import { IncidentModel } from './models/incident.model.js';
 
 export interface IncidentFilter {
@@ -100,6 +101,37 @@ export class IncidentsService implements OnModuleInit {
       this.client.updateStatus({ id, status: statusToProto(status), actor }),
     );
     return toIncidentModel(this.requireIncident(response.incident));
+  }
+
+  async updateSeverity(
+    id: string,
+    severity: Severity,
+    actor: string,
+  ): Promise<IncidentModel> {
+    const response = await this.call(
+      this.client.updateSeverity({
+        id,
+        severity: severityToProto(severity),
+        actor,
+      }),
+    );
+    return toIncidentModel(this.requireIncident(response.incident));
+  }
+
+  async addTimelineEntry(
+    incidentId: string,
+    kind: TimelineEventKind,
+    message: string,
+    actor: string,
+  ): Promise<void> {
+    await this.call(
+      this.client.addTimelineEntry({
+        incidentId,
+        kind: kindToProto(kind),
+        message,
+        actor,
+      }),
+    );
   }
 
   private call<T>(request: Observable<T>): Promise<T> {

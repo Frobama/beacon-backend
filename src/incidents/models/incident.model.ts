@@ -1,5 +1,11 @@
 import { Field, ID, ObjectType } from '@nestjs/graphql';
+import {
+  AiAnalysisModel,
+  SeveritySuggestionModel,
+  SimilarIncidentModel,
+} from './ai-analysis.model.js';
 import { IncidentStatus, Severity, TimelineEventKind } from './enums.js';
+import { PostmortemModel } from '../../postmortems/models/postmortem.model.js';
 
 @ObjectType('TimelineEvent')
 export class TimelineEventModel {
@@ -54,4 +60,20 @@ export class IncidentModel {
 
   @Field(() => Date, { nullable: true })
   resolvedAt?: Date;
+
+  /** Calculados bajo demanda vía @ResolveField (caché corta). */
+  @Field(() => String, { nullable: true })
+  aiSummary?: string;
+
+  @Field(() => SeveritySuggestionModel, { nullable: true })
+  suggestedSeverity?: SeveritySuggestionModel;
+
+  @Field(() => [SimilarIncidentModel], { nullable: true })
+  similarIncidents?: SimilarIncidentModel[];
+
+  @Field(() => AiAnalysisModel, { nullable: true })
+  aiAnalysis?: AiAnalysisModel;
+
+  @Field(() => PostmortemModel, { nullable: true })
+  postmortem?: PostmortemModel;
 }

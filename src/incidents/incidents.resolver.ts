@@ -9,9 +9,17 @@ import {
 } from '@nestjs/graphql';
 import { AlertModel } from '../alerts/models/alert.model.js';
 import { AlertsService } from '../alerts/alerts.service.js';
+import { McpService } from '../mcp/mcp.service.js';
+import { PostmortemModel } from '../postmortems/models/postmortem.model.js';
+import { PostmortemsService } from '../postmortems/postmortems.service.js';
 import { DEFAULT_ACTOR } from './incidents.constants.js';
 import { IncidentsEventsService } from './incidents-events.service.js';
 import { IncidentsService } from './incidents.service.js';
+import {
+  AiAnalysisModel,
+  SeveritySuggestionModel,
+  SimilarIncidentModel,
+} from './models/ai-analysis.model.js';
 import { CreateIncidentInput } from './models/create-incident.input.js';
 import { IncidentStatus, Severity } from './models/enums.js';
 import { IncidentModel } from './models/incident.model.js';
@@ -22,11 +30,51 @@ export class IncidentsResolver {
     private readonly service: IncidentsService,
     private readonly alerts: AlertsService,
     private readonly events: IncidentsEventsService,
+    private readonly mcp: McpService,
+    private readonly postmortems: PostmortemsService,
   ) {}
 
   @ResolveField(() => [AlertModel], { name: 'alerts', nullable: true })
   alertsForIncident(incident: IncidentModel) {
     return this.alerts.byIncident(incident.id);
+  }
+
+  @ResolveField(() => AiAnalysisModel, { name: 'aiAnalysis', nullable: true })
+  aiAnalysisForIncident(incident: IncidentModel) {
+    return this.mcp.analyzeIncident(incident);
+  }
+
+  @ResolveField(() => String, { name: 'aiSummary', nullable: true })
+  async aiSummaryForIncident(incident: IncidentModel): Promise<string | null> {
+    const analysis = await this.mcp.analyzeIncident(incident);
+    return analysis?.summary ?? null;
+  }
+
+  @ResolveField(() => SeveritySuggestionModel, {
+    name: 'suggestedSeverity',
+    nullable: true,
+  })
+  async suggestedSeverityForIncident(
+    incident: IncidentModel,
+  ): Promise<SeveritySuggestionModel | null> {
+    const analysis = await this.mcp.analyzeIncident(incident);
+    return analysis?.severitySuggestion ?? null;
+  }
+
+  @ResolveField(() => [SimilarIncidentModel], {
+    name: 'similarIncidents',
+    nullable: true,
+  })
+  async similarIncidentsForIncident(
+    incident: IncidentModel,
+  ): Promise<SimilarIncidentModel[] | null> {
+    const analysis = await this.mcp.analyzeIncident(incident);
+    return analysis?.similarIncidents ?? null;
+  }
+
+  @ResolveField(() => PostmortemModel, { name: 'postmortem', nullable: true })
+  postmortemForIncident(incident: IncidentModel) {
+    return this.postmortems.get(incident.id).catch(() => null);
   }
 
   @Query(() => [IncidentModel], { name: 'incidents' })
@@ -63,6 +111,14 @@ export class IncidentsResolver {
   @Mutation(() => IncidentModel)
   resolveIncident(@Args('id', { type: () => ID }) id: string) {
     return this.service.updateStatus(id, IncidentStatus.RESOLVED, DEFAULT_ACTOR);
+  }
+
+  @Mutation(() => IncidentModel)
+  applySuggestedSeverity(
+    @Args('id', { type: () => ID }) id: string,
+    @Args('severity', { type: () => Severity }) severity: Severity,
+  ) {
+    return this.service.updateSeverity(id, severity, DEFAULT_ACTOR);
   }
 
   @Subscription(() => IncidentModel, {
