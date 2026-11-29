@@ -5,6 +5,7 @@ import { IncidentStatus, Severity } from './models/enums';
 import { IncidentModel } from './models/incident.model';
 import { jest } from '@jest/globals';
 import { AlertsService } from '../alerts/alerts.service';
+import { IncidentsEventsService } from './incidents-events.service.js';
 
 describe('IncidentsResolver', () => {
   let service: jest.Mocked<
@@ -12,6 +13,7 @@ describe('IncidentsResolver', () => {
   >;
   let resolver: IncidentsResolver;
   let alerts: jest.Mocked<Pick<AlertsService, 'byIncident'>>;
+  let events: jest.Mocked<Pick<IncidentsEventsService, 'iterator'>>;
   const incident = { id: 'abc' } as IncidentModel;
 
   beforeEach(() => {
@@ -22,7 +24,12 @@ describe('IncidentsResolver', () => {
       updateStatus: jest.fn().mockResolvedValue(incident),
     };
     alerts = { byIncident: jest.fn().mockResolvedValue([]) };
-    resolver = new IncidentsResolver(service as unknown as IncidentsService, alerts as unknown as AlertsService);
+    events = { iterator: jest.fn().mockReturnValue({}) };
+    resolver = new IncidentsResolver(
+      service as unknown as IncidentsService,
+      alerts as unknown as AlertsService,
+      events as unknown as IncidentsEventsService,
+    );
   });
 
   it('resolves incident alerts', async () => {
@@ -66,5 +73,12 @@ describe('IncidentsResolver', () => {
       IncidentStatus.RESOLVED,
       DEFAULT_ACTOR,
     );
+  });
+
+  it('creates both incident subscriptions', () => {
+    resolver.incidentOpened();
+    resolver.incidentUpdated('abc');
+    expect(events.iterator).toHaveBeenNthCalledWith(1, 'incidentOpened');
+    expect(events.iterator).toHaveBeenNthCalledWith(2, 'incidentUpdated');
   });
 });
