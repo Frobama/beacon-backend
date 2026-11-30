@@ -7,6 +7,7 @@ import { jest } from '@jest/globals';
 import { AlertsService } from '../alerts/alerts.service';
 import { IncidentsEventsService } from './incidents-events.service.js';
 import { McpService } from '../mcp/mcp.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PostmortemsService } from '../postmortems/postmortems.service.js';
 import { AiAnalysisModel } from './models/ai-analysis.model.js';
 
@@ -19,6 +20,7 @@ describe('IncidentsResolver', () => {
   let events: jest.Mocked<Pick<IncidentsEventsService, 'iterator'>>;
   let mcp: jest.Mocked<Pick<McpService, 'analyzeIncident'>>;
   let postmortems: jest.Mocked<Pick<PostmortemsService, 'get'>>;
+  let notifications: jest.Mocked<Pick<NotificationsService, 'forceEscalation'>>;
   const incident = { id: 'abc' } as IncidentModel;
   const mockAnalysis: AiAnalysisModel = {
     summary: '1 grupo',
@@ -43,12 +45,14 @@ describe('IncidentsResolver', () => {
     events = { iterator: jest.fn().mockReturnValue({}) };
     mcp = { analyzeIncident: jest.fn().mockResolvedValue(mockAnalysis) };
     postmortems = { get: jest.fn().mockResolvedValue(null) };
+    notifications = { forceEscalation: jest.fn().mockResolvedValue({ currentLevel: 2 }) };
     resolver = new IncidentsResolver(
       service as unknown as IncidentsService,
       alerts as unknown as AlertsService,
       events as unknown as IncidentsEventsService,
       mcp as unknown as McpService,
       postmortems as unknown as PostmortemsService,
+      notifications as unknown as NotificationsService,
     );
   });
 
@@ -116,6 +120,12 @@ describe('IncidentsResolver', () => {
       Severity.CRITICAL,
       DEFAULT_ACTOR,
     );
+  });
+
+  it('forces an escalation and returns the refreshed incident', async () => {
+    await expect(resolver.escalateIncident('abc')).resolves.toBe(incident);
+    expect(notifications.forceEscalation).toHaveBeenCalledWith('abc');
+    expect(service.get).toHaveBeenCalledWith('abc');
   });
 
   it('creates both incident subscriptions', () => {

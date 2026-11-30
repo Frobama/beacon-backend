@@ -24,4 +24,7 @@ export class NotificationsService {
     if (!r.schedule) throw new InternalServerErrorException('Empty response from notifications service');
     return toScheduleModel(r.schedule);
   }
+  async forceEscalation(incidentId: string) {
+    return this.call<{ previousLevel?: number; currentLevel?: number; status?: string }>(S.escalationForce, { incidentId });
+  }
 }

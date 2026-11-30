@@ -4,4 +4,5 @@ export const NOTIFICATION_SUBJECTS = {
   policiesList: 'notifications.policies.list',
   schedulesList: 'notifications.schedules.list',
   scheduleCreate: 'notifications.schedule.create',
+  escalationForce: 'notifications.escalation.force',
 } as const;

@@ -10,6 +10,7 @@ import {
 import { AlertModel } from '../alerts/models/alert.model.js';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { McpService } from '../mcp/mcp.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PostmortemModel } from '../postmortems/models/postmortem.model.js';
 import { PostmortemsService } from '../postmortems/postmortems.service.js';
 import { DEFAULT_ACTOR } from './incidents.constants.js';
@@ -32,6 +33,7 @@ export class IncidentsResolver {
     private readonly events: IncidentsEventsService,
     private readonly mcp: McpService,
     private readonly postmortems: PostmortemsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @ResolveField(() => [AlertModel], { name: 'alerts', nullable: true })
@@ -111,6 +113,12 @@ export class IncidentsResolver {
   @Mutation(() => IncidentModel)
   resolveIncident(@Args('id', { type: () => ID }) id: string) {
     return this.service.updateStatus(id, IncidentStatus.RESOLVED, DEFAULT_ACTOR);
+  }
+
+  @Mutation(() => IncidentModel, { nullable: true })
+  async escalateIncident(@Args('id', { type: () => ID }) id: string) {
+    await this.notifications.forceEscalation(id);
+    return this.service.get(id);
   }
 
   @Mutation(() => IncidentModel)
