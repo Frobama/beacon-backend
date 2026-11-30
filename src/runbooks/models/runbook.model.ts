@@ -6,6 +6,13 @@ import {
   ObjectType,
   registerEnumType,
 } from '@nestjs/graphql';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsNotEmpty,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { RiskLevel } from '../../incidents/models/diagnosis.model.js';
 
 /**
@@ -82,9 +89,12 @@ export class RunbookParamModel {
 @InputType('RunbookParamInput')
 export class RunbookParamInput {
   @Field()
+  @IsString()
+  @IsNotEmpty()
   key: string;
 
   @Field()
+  @IsString()
   value: string;
 }
 
@@ -179,11 +189,18 @@ export class RunbookExecutionModel {
 @InputType('RequestRunbookInput')
 export class RequestRunbookInput {
   @Field(() => ID)
+  @IsString()
+  @IsNotEmpty()
   incidentId: string;
 
   @Field()
+  @IsString()
+  @IsNotEmpty()
   runbookId: string;
 
   @Field(() => [RunbookParamInput])
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RunbookParamInput)
   params: RunbookParamInput[];
 }

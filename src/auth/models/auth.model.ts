@@ -1,4 +1,5 @@
 import { Field, InputType, ObjectType } from '@nestjs/graphql';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { ALL_ROLES, type AuthUser } from '../auth.types.js';
 
 @ObjectType('AuthUser')
@@ -42,8 +43,14 @@ export class AuthStatusModel {
 @InputType('LoginInput')
 export class LoginInput {
   @Field()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   username: string;
 
   @Field()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
   password: string;
 }
