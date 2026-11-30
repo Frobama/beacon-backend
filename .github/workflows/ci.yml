@@ -15,6 +15,7 @@ jobs:
     uses: Frobama/beacon-infra/.github/workflows/node-quality.yml@master
     with:
       coverage: true
+      generate-contracts: true
 
   image:
     needs: quality
