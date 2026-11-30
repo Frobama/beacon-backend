@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import {
   Args,
   ID,
@@ -22,6 +23,7 @@ import {
   SimilarIncidentModel,
 } from './models/ai-analysis.model.js';
 import { CreateIncidentInput } from './models/create-incident.input.js';
+import { DiagnosisModel } from './models/diagnosis.model.js';
 import { IncidentStatus, Severity } from './models/enums.js';
 import { IncidentModel } from './models/incident.model.js';
 
@@ -127,6 +129,19 @@ export class IncidentsResolver {
     @Args('severity', { type: () => Severity }) severity: Severity,
   ) {
     return this.service.updateSeverity(id, severity, DEFAULT_ACTOR);
+  }
+
+  /**
+   * Read-only cluster diagnosis for an incident. Always forces a fresh run so
+   * the operator sees the current state when they click "Diagnosticar".
+   */
+  @Mutation(() => DiagnosisModel)
+  async diagnoseIncident(@Args('id', { type: () => ID }) id: string) {
+    const incident = await this.service.get(id);
+    if (!incident) {
+      throw new NotFoundException(`Incident ${id} not found`);
+    }
+    return this.mcp.diagnoseIncident(incident, { force: true });
   }
 
   @Subscription(() => IncidentModel, {

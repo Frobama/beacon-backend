@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { AlertModel } from '../alerts/models/alert.model.js';
@@ -9,22 +9,33 @@ import {
   SeveritySuggestionModel,
   SimilarIncidentModel,
 } from '../incidents/models/ai-analysis.model.js';
+import { DiagnosisModel } from '../incidents/models/diagnosis.model.js';
 import { IncidentStatus, TimelineEventKind } from '../incidents/models/enums.js';
 import { IncidentModel } from '../incidents/models/incident.model.js';
+import { mapDiagnosis } from './diagnosis.mapper.js';
 import { McpMock } from './mcp.mock.js';
 import type {
   McpAnalysisRequest,
   McpCorrelateAlertsResponse,
+  McpDiagnosisRequest,
+  McpDiagnosisResponse,
+  McpDiagnosisTarget,
   McpDraftPostmortemResponse,
   McpFindSimilarIncidentsResponse,
   McpSuggestSeverityResponse,
 } from './mcp.types.js';
 
 const CACHE_TTL_MS = 60_000;
+const DIAGNOSIS_CACHE_TTL_MS = 30_000;
 const MCP_ACTOR = 'mcp';
 
 interface CacheEntry {
   value: AiAnalysisModel;
+  expiresAt: number;
+}
+
+interface DiagnosisCacheEntry {
+  value: DiagnosisModel;
   expiresAt: number;
 }
 
@@ -33,6 +44,7 @@ export class McpService {
   private readonly logger = new Logger(McpService.name);
   private readonly mock = new McpMock();
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly diagnosisCache = new Map<string, DiagnosisCacheEntry>();
 
   constructor(
     private readonly config: ConfigService,
@@ -265,6 +277,69 @@ export class McpService {
     return analysis;
   }
 
+  /**
+   * Runs a read-only cluster diagnosis through the MCP and caches it for a
+   * short window. Throws `ServiceUnavailableException` with a clear message
+   * when the MCP is unreachable or rejects the request.
+   */
+  async diagnoseIncident(
+    incident: IncidentModel,
+    options: { force?: boolean } = {},
+  ): Promise<DiagnosisModel> {
+    const target = this.diagnosisTarget(incident);
+    const cacheKey = `${incident.id}:${target.namespace}/${target.deployment}`;
+    const cached = this.diagnosisCache.get(cacheKey);
+    if (!options.force && cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+
+    if (this.isMockMode()) {
+      throw new ServiceUnavailableException(
+        'El diagnóstico requiere el servicio MCP (MCP_URL no está configurado)',
+      );
+    }
+
+    const ctx = await this.buildContext(incident);
+    const payload: McpDiagnosisRequest = {
+      incident: ctx.incident,
+      target,
+      alerts: ctx.alerts,
+      timeline: ctx.timeline,
+    };
+
+    const response = await this.postJsonOrThrow<McpDiagnosisResponse>(
+      '/v1/tools/diagnose-incident',
+      payload,
+    );
+    const model = mapDiagnosis(response);
+
+    this.diagnosisCache.set(cacheKey, {
+      value: model,
+      expiresAt: Date.now() + DIAGNOSIS_CACHE_TTL_MS,
+    });
+
+    await this.recordAudit(
+      incident.id,
+      `Diagnóstico MCP ejecutado en ${target.namespace}/${target.deployment}: ` +
+        `${model.findings.length} hallazgo(s), ${model.recommendations.length} acción(es) recomendada(s)`,
+    );
+
+    return model;
+  }
+
+  private diagnosisTarget(incident: IncidentModel): McpDiagnosisTarget {
+    const namespace =
+      this.config.get<string>('MCP_DIAGNOSIS_NAMESPACE', 'demo-apps') || 'demo-apps';
+    const override = (
+      this.config.get<string>('MCP_DIAGNOSIS_DEPLOYMENT', '') ?? ''
+    ).trim();
+
+    return {
+      namespace,
+      deployment: override || incident.service,
+    };
+  }
+
   private async postTool<T>(path: string, payload: McpAnalysisRequest): Promise<T | null> {
     const url = `${this.mcpUrl}${path}`;
     try {
@@ -290,6 +365,44 @@ export class McpService {
       this.logger.warn(`MCP request to ${path} failed: ${String(error)}`);
       return null;
     }
+  }
+
+  /**
+   * POST helper that surfaces failures instead of silently returning null.
+   * Used by the diagnosis flow so the GraphQL client can show a clear error.
+   */
+  private async postJsonOrThrow<T>(path: string, payload: unknown): Promise<T> {
+    const url = `${this.mcpUrl}${path}`;
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiToken}`,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      this.logger.warn(`MCP request to ${path} failed: ${String(error)}`);
+      throw new ServiceUnavailableException(
+        `No se pudo contactar al servicio MCP: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      this.logger.warn(
+        `MCP endpoint ${path} returned HTTP ${response.status} ${response.statusText}`,
+      );
+      throw new ServiceUnavailableException(
+        `MCP ${path} respondió HTTP ${response.status}` +
+          (detail ? `: ${detail.slice(0, 200)}` : ''),
+      );
+    }
+
+    return (await response.json()) as T;
   }
 
   private async recordAudit(incidentId: string, message: string): Promise<void> {

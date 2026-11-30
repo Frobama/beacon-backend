@@ -25,6 +25,11 @@ import { IncidentsService } from './incidents.service.js';
                 includeDirs: [protoRoot],
                 keepCase: false,
                 longs: Number,
+                // Nest passes `loader` straight to proto-loader, whose default
+                // for `enums` is `String`. Our mappers (and the generated
+                // ts-proto types) use the numeric enum values, so make it
+                // explicit to keep the wire representation consistent.
+                enums: Number,
                 defaults: true,
               },
             },

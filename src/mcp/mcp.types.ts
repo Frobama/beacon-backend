@@ -85,3 +85,100 @@ export interface McpDraftPostmortemResponse {
   model: string;
   generated_at: string;
 }
+
+// ---------------------------------------------------------------------------
+// Diagnosis (Phase 5A)
+// ---------------------------------------------------------------------------
+
+export interface McpDiagnosisTarget {
+  namespace: string;
+  deployment: string;
+}
+
+export interface McpDiagnosisRequest {
+  incident: McpIncidentContext;
+  target: McpDiagnosisTarget;
+  alerts?: McpAlertContext[];
+  timeline?: McpTimelineEntryContext[];
+}
+
+export interface McpDiagnosisFinding {
+  id: string;
+  title: string;
+  probable_cause: string;
+  confidence: number;
+  severity: Severity;
+  evidence_refs: string[];
+}
+
+export interface McpDiagnosisRecommendation {
+  runbook_id: string;
+  reason: string;
+  risk: 'LOW' | 'MEDIUM' | 'HIGH';
+  params: Record<string, string>;
+}
+
+export interface McpDiagnosisTermination {
+  reason: string;
+  exit_code: number;
+  finished_at: string | null;
+}
+
+export interface McpDiagnosisContainer {
+  name: string;
+  image: string | null;
+  memory_limit: string | null;
+  cpu_limit: string | null;
+}
+
+export interface McpDiagnosisPod {
+  name: string;
+  phase: string;
+  ready: boolean;
+  restarts: number;
+  current_state: string | null;
+  last_termination: McpDiagnosisTermination | null;
+  containers: McpDiagnosisContainer[];
+}
+
+export interface McpDiagnosisEvent {
+  type: string;
+  reason: string;
+  message: string;
+  count: number;
+  involved_object: string | null;
+  last_seen: string | null;
+}
+
+export interface McpDiagnosisLog {
+  pod: string;
+  container: string;
+  current: string;
+  previous: string | null;
+}
+
+export interface McpDiagnosisEvidence {
+  deployment: {
+    desired_replicas: number;
+    ready_replicas: number;
+    available_replicas: number;
+    updated_replicas: number;
+    revision: number;
+    previous_revision: number | null;
+    conditions: { type: string; status: string; reason: string | null; message: string | null }[];
+  };
+  pods: McpDiagnosisPod[];
+  events: McpDiagnosisEvent[];
+  logs: McpDiagnosisLog[];
+}
+
+export interface McpDiagnosisResponse {
+  incident_id: string;
+  namespace: string;
+  deployment: string;
+  generated_at: string;
+  healthy: boolean;
+  findings: McpDiagnosisFinding[];
+  recommendations: McpDiagnosisRecommendation[];
+  evidence: McpDiagnosisEvidence;
+}

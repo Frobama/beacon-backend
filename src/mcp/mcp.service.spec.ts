@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { IncidentsService } from '../incidents/incidents.service.js';
@@ -159,5 +160,115 @@ describe('McpService', () => {
       .fn<typeof fetch>()
       .mockRejectedValue(new Error('ECONNREFUSED'));
     await expect(mcp.draftPostmortem(baseIncident)).resolves.toBeNull();
+  });
+
+  describe('diagnoseIncident', () => {
+    const diagnosisResponse = {
+      incident_id: baseIncident.id,
+      namespace: 'demo-apps',
+      deployment: 'checkout-api',
+      generated_at: '2026-11-30T12:00:00.000Z',
+      healthy: false,
+      findings: [
+        {
+          id: 'oom-killed',
+          title: 'OOMKilled',
+          probable_cause: 'Memory limit too low',
+          confidence: 0.9,
+          severity: 'CRITICAL',
+          evidence_refs: [],
+        },
+      ],
+      recommendations: [],
+      evidence: {
+        deployment: {
+          desired_replicas: 2,
+          ready_replicas: 1,
+          available_replicas: 1,
+          updated_replicas: 2,
+          revision: 3,
+          previous_revision: 2,
+          conditions: [],
+        },
+        pods: [],
+        events: [],
+        logs: [],
+      },
+    };
+
+    it('throws a clear error in mock mode (no MCP_URL)', async () => {
+      const mcp = makeService({});
+      await expect(mcp.diagnoseIncident(baseIncident)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+    });
+
+    it('calls the diagnose endpoint and caches the result unless forced', async () => {
+      const fetchMock = jest
+        .fn<typeof fetch>()
+        .mockImplementation(async () =>
+          new Response(JSON.stringify(diagnosisResponse), { status: 200 }),
+        );
+      globalThis.fetch = fetchMock;
+
+      const mcp = makeService({
+        MCP_URL: 'http://mcp.local:8090',
+        MCP_API_TOKEN: 'secret-tok',
+        MCP_DIAGNOSIS_NAMESPACE: 'demo-apps',
+      });
+
+      const first = await mcp.diagnoseIncident(baseIncident);
+      expect(first.deployment).toBe('checkout-api');
+      expect(first.findings[0].probableCause).toBe('Memory limit too low');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://mcp.local:8090/v1/tools/diagnose-incident',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer secret-tok',
+          }),
+        }),
+      );
+      expect(incidents.addTimelineEntry).toHaveBeenCalledWith(
+        baseIncident.id,
+        TimelineEventKind.MCP_ANALYSIS,
+        expect.stringContaining('Diagnóstico MCP ejecutado'),
+        'mcp',
+      );
+
+      // Cached result is reused without another HTTP call.
+      const cached = await mcp.diagnoseIncident(baseIncident);
+      expect(cached).toBe(first);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // force bypasses the cache.
+      await mcp.diagnoseIncident(baseIncident, { force: true });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('honours MCP_DIAGNOSIS_DEPLOYMENT override and surfaces upstream failures', async () => {
+      const fetchMock = jest
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response('boom', { status: 502 }));
+      globalThis.fetch = fetchMock;
+
+      const mcp = makeService({
+        MCP_URL: 'http://mcp.local:8090',
+        MCP_DIAGNOSIS_DEPLOYMENT: 'payments-api',
+      });
+
+      await expect(mcp.diagnoseIncident(baseIncident)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      const [, init] = fetchMock.mock.calls[0];
+      const body = JSON.parse(String(init?.body)) as {
+        target: { namespace: string; deployment: string };
+      };
+      expect(body.target).toEqual({
+        namespace: 'demo-apps',
+        deployment: 'payments-api',
+      });
+    });
   });
 });
